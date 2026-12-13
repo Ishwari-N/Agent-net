@@ -1,0 +1,8 @@
+{
+  "weights": [0.30, 0.25, 0.15, 0.10, 0.20],
+  "threshold": 0.35,
+  "cap": 20,
+  "budget": 50,
+  "banned": ["bannedword", "buy fake reviews", "guaranteed scam"],
+  "pii": "hold"
+}
