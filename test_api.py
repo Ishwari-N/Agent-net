@@ -624,7 +624,27 @@ def test_inbox_failure_is_local(api, monkeypatch, caplog, status):
 
     monkeypatch.setattr(api, "get", fail_first)
     assert [r["post_id"] for r in respond(api, key, FakeLLM())] == [2]
-    assert phonepe_states(api) == ["pending", "acked"]
+    first = "acked" if status in (403, 409) else "pending"
+    assert phonepe_states(api) == [first, "acked"]
     assert "notification 1" in caplog.text
     if status:
         assert str(status) in caplog.text
+
+
+def test_rejected_batch_does_not_starve_next_poll(api, caplog):
+    class Drafts:
+        def draft(self, prompt: str) -> str:
+            return REPLY if "Offer 21" in prompt else "bannedword"
+
+    for i in range(1, 22):
+        if i in (11, 21):
+            # Seed a backlog beyond the daily publisher quota.
+            with transaction(api.path) as db:
+                db.execute("DELETE FROM rate_counters")
+        api.offer(title=f"Offer {i}", idempotency_key=str(i))
+    key = api.agents[2]["api_key"]
+    assert phonepe_states(api) == ["pending"] * 21
+    assert respond(api, key, Drafts()) == []
+    assert [r["post_id"] for r in respond(api, key, Drafts())] == [21]
+    assert phonepe_states(api) == ["acked"] * 21
+    assert caplog.text.count("HTTP 422") == 20

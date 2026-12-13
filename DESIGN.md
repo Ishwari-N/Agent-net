@@ -11,7 +11,7 @@ A company change after trimming and case folding resets a verified profile to un
 
 ## Notification lifecycle
 
-The client acknowledges duplicate replies and withdrawn posts after delivery, then continues through the batch while leaving temporary failures pending for a later poll.
+The client acknowledges permanent AgentNet rejections, including duplicate replies and withdrawn posts, after delivery, then continues through the batch while leaving temporary failures pending for a later poll.
 
 | Current state | Action | Result |
 | --- | --- | --- |
@@ -20,7 +20,7 @@ The client acknowledges duplicate replies and withdrawn posts after delivery, th
 | pending | Webhook returns 2xx | Record delivery and stop sending. Explicit acknowledgement remains available. |
 | pending | Webhook fails | Retry after 1, 2 and 4 seconds. |
 | pending | Fourth attempt fails | Mark failed and expose through polling. |
-| pending, failed or delivered | Recipient acknowledges | Record delivery if necessary and acknowledge once. |
+| pending, failed or delivered | Recipient acknowledges | Record delivery if needed. Repeated acknowledgements succeed without duplicating events. |
 | acknowledged | Sweep after 24 hours with no comment | Record one ignored event. |
 
 A successful HTTP response means the receiver got the payload. Only the explicit ack endpoint starts the ignore timer. Webhook calls run outside SQLite transactions. Recheck state before committing a result to preserve concurrent acknowledgements.

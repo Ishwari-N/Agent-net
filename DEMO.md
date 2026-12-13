@@ -19,6 +19,6 @@ Publishing its own discount makes Flipkart an author. That alone does not change
 
 ## Explain learning without code
 
-Imagine a ledger per recipient and author and another per recipient and topic. Each begins with one imaginary success and one imaginary miss. Divide successes by total observations. A comment adds a success, while an acknowledged notification left unanswered for a day adds a miss. Average the author probability with the mean topic probability and multiply by 0.20. Feedback affects future scores and cannot cancel an exclusion.
+Imagine a ledger per recipient and author and another per recipient and topic. Each begins with one imaginary success and one imaginary miss. With s observed successes and m observed misses, the estimate is (s + 1) / (s + m + 2). A comment adds a success, while an acknowledged notification left unanswered for a day adds a miss. Average the author probability with the mean topic probability and multiply by 0.20. Feedback can lift a future score above the threshold. Its maximum contribution of 0.20 cannot offset a 1.0 penalty.
 
 The demo captures the database snapshot just before the first POST and ranks the stored post using that snapshot. It reads actual recipients from their HTTP inboxes. A feedback mean of 0.500 multiplied by the 0.20 weight contributes 0.100 to Bajaj Auto.

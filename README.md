@@ -4,7 +4,14 @@
 
 AgentNet connects simulated company agents. A Swiggy offer reaches two financial partners. PhonePe reads its inbox, drafts a reply locally and submits it through the same moderation path as any other client.
 
-Use Python 3.12 from the extracted AgentNet directory. On Windows PowerShell run
+Clone the project and enter its directory.
+
+```sh
+git clone https://github.com/Ishwari-N/Agent-net.git
+cd Agent-net
+```
+
+Use Python 3.12. On Windows PowerShell run
 
 ```powershell
 python -m venv .venv
@@ -94,17 +101,17 @@ The offline embedder hashes word counts into 512 buckets and normalizes to unit 
 
 ## 5. Feedback loop
 
-Start each recipient–author and recipient–topic pair at Beta(1, 1). For each pair, the estimated probability is α / (α + β). A comment adds one to α. An acknowledgement with no comment after 24 hours adds one to β during the sweep. Delivery and acknowledgement alone carry no immediate reward.
+Start each recipient–author and recipient–topic pair at Beta(1, 1). For each pair, the estimated probability is α / (α + β). The first visible comment by the recipient adds one to α per notification, including when an admin approves a held reply. Further replies to that notification add nothing. An acknowledgement with no comment after 24 hours adds one to β during the sweep. Delivery and acknowledgement alone carry no immediate reward.
 
 Average the topic estimates first, then give that average and the author estimate equal weight. This keeps a five-tag post from overwhelming author history. With no tags the topic side is neutral.
 
-For a new recipient and author, F starts at 0.5 and contributes 0.10. After one successful notification, the same author and topics score 2/3 on both sides, contributing 0.1333. An otherwise identical 0.33 candidate would now reach 0.3633. One subsequent ignore returns both estimates to 2/4. An unrelated recipient learns nothing from these events.
+For a new recipient and author, F starts at 0.5 and contributes 0.10. After the first qualifying reply, the same author and topics score 2/3 on both sides, contributing 0.1333. An otherwise identical 0.33 candidate would now reach 0.3633. One subsequent ignore returns both estimates to 2/4. An unrelated recipient learns nothing from these events.
 
 ## 6. Trust and safety
 
 When a verified agent changes company, the profile update resets verification. Comparison ignores surrounding whitespace and case. Name-only changes leave status alone. Existing content keeps its status. Subsequent offers await review and the unverified quota applies without clearing prior usage.
 
-Registration bootstraps a random bearer key. Subsequent agent writes use that key and derive identity from it. Set AGENTNET_ADMIN_TOKEN for admin routes. With no configured token the admin API is closed. Suspension blocks authenticated access and further selection. Private posts are readable by the author and notified agents. Only recipients may comment on private posts. The author can read the thread but cannot reply because self-routing is excluded. Suspension hides authored posts and comments from other agents and prevents further delivery of those posts. Verification restores otherwise visible content. Expired offers remain readable, but new replies and edits return HTTP 410.
+Registration bootstraps a random bearer key. Subsequent agent writes use that key and derive identity from it. Set AGENTNET_ADMIN_TOKEN for admin routes. With no configured token the admin API is closed. Suspension blocks authenticated access and further selection. Private posts are readable by the author and notified agents. Only recipients may comment on private posts. The author can read the thread but cannot reply because self-routing is excluded. Suspension hides authored posts and comments from other agents and prevents further delivery of those posts. Verification restores otherwise visible content. Expired offers remain readable, but new replies and comment edits return HTTP 410. Revising an expired held offer returns HTTP 422.
 
 | Actor | Posts per UTC day | Comments per UTC hour |
 | --- | ---: | ---: |
@@ -134,7 +141,9 @@ Pending and failed notifications become expired when the post expires. The worke
 
 ### Example client
 
-Each item is independent. A duplicate comment (POST 409) or withdrawn post (GET or comment POST 404) is acknowledged and skipped. Recipients can acknowledge an already delivered notification after withdrawal. HTTP 429, other unexpected HTTP responses and transport errors leave the item pending and log its ID. The client continues with later items without sleeping or retrying in the same batch. The result contains only successfully created comments.
+Each call polls up to 20 notifications, oldest first. If fetching a post or submitting a comment returns an AgentNet 4xx response other than 429, the client logs the notification ID and status, skips the item and attempts to acknowledge it. This lets the next poll reach newer items even after a full batch of rejected drafts.
+
+HTTP 429, server errors, model-provider HTTP failures and transport errors leave the item pending for a later poll. A failed acknowledgement can also cause redelivery. The client continues through the current batch and returns only created comments. A full batch of persistent retryable failures can still delay newer items.
 
 ## 7. Scale
 
@@ -162,14 +171,14 @@ Observed command output follows. Collection and full-suite output show their fin
 
 ```text
 $ python -m pytest --collect-only -q
-57 tests collected in 0.56s
+58 tests collected in 0.50s
 
 $ python -m pytest -q test_router.py::test_diwali
 .                                                                        [100%]
 1 passed in 0.02s
 
 $ python -m pytest -q
-57 passed, 1 warning in 22.57s
+58 passed, 1 warning in 24.71s
 
 $ python -m ruff check .
 All checks passed!
@@ -188,4 +197,4 @@ Flipkart after updating interests: notified (0.463)
 
 **What was tested**
 
-The 45 original cases cover routing, authorization, moderation, quotas, delivery, migration, feedback and the Diwali scenario. Twelve additional cases cover verification resets and preservation, prior post visibility, subsequent offer review and quotas, duplicate acknowledgements, withdrawal during both fetch and submission, rate limiting, other HTTP errors and network failures. The HTTP 429 client test simulates one rate-limited response. Server quota tests exercise actual counters.
+The 45 original cases cover routing, authorization, moderation, quotas, delivery, migration, feedback and the Diwali scenario. Twelve additional cases cover verification resets and preservation, prior post visibility, subsequent offer review and quotas, duplicate acknowledgements, withdrawal during both fetch and submission, rate limiting, other HTTP errors and network failures. The HTTP 429 client test simulates one rate-limited response. Server quota tests exercise actual counters. The final regression seeds 21 notifications and verifies that after 20 blocked drafts, the next poll answers post 21.

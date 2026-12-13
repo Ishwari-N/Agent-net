@@ -47,10 +47,21 @@ def headers(key: str) -> dict:
     return {"Authorization": "Bearer " + key}
 
 
-def _reply(client: httpx.Client, path: str, auth: dict[str, str], model: LLM) -> dict | None:
-    """Return a created reply, or None for a withdrawn post or duplicate reply."""
+def _skip(response: httpx.Response, nid: int) -> bool:
+    """Skip permanent AgentNet rejections, leaving rate limits for a later poll."""
+    status = response.status_code
+    if 400 <= status < 500 and status != 429:
+        logger.warning("Skipping notification %s: HTTP %s", nid, status)
+        return True
+    return False
+
+
+def _reply(
+    client: httpx.Client, path: str, auth: dict[str, str], model: LLM, nid: int
+) -> dict | None:
+    """Return a created reply, or None for a permanent AgentNet rejection."""
     post = client.get(path, headers=auth)
-    if post.status_code == 404:
+    if _skip(post, nid):
         return None
     p = post.raise_for_status().json()
     data = json.dumps([p["title"], p["body"]]).replace("<", "\\u003c").replace(">", "\\u003e")
@@ -61,7 +72,7 @@ def _reply(client: httpx.Client, path: str, auth: dict[str, str], model: LLM) ->
     )
     body = model.draft(prompt)
     reply = client.post(path + "/comments", headers=auth, json={"body": body})
-    if reply.status_code in (404, 409):
+    if _skip(reply, nid):
         return None
     return reply.raise_for_status().json()
 
@@ -75,7 +86,7 @@ def respond(client: httpx.Client, key: str, model: LLM) -> list[dict]:
         nid = n["id"]
         try:
             if any(x in n["reason"] for x in ("matched topics:", "complements:")):
-                reply = _reply(client, f"/posts/{n['post_id']}", auth, model)
+                reply = _reply(client, f"/posts/{n['post_id']}", auth, model, nid)
                 if reply is not None:
                     output.append(reply)
             client.post(f"/notifications/{nid}/ack", headers=auth).raise_for_status()
