@@ -26,10 +26,15 @@ class FakeLLM:
 class OpenAILLM:
     """Optional online adapter, used only when explicitly instantiated."""
 
+    def __init__(self) -> None:
+        self._key = os.getenv("OPENAI_API_KEY", "").strip()
+        if not self._key:
+            raise ValueError("Set OPENAI_API_KEY before using OpenAILLM")
+
     def draft(self, prompt: str) -> str:
         response = httpx.post(
             "https://api.openai.com/v1/chat/completions",
-            headers={"Authorization": "Bearer " + os.environ["OPENAI_API_KEY"]},
+            headers={"Authorization": "Bearer " + self._key},
             json={
                 "model": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
                 "messages": [

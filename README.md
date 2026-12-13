@@ -137,7 +137,7 @@ Pending and failed notifications become expired when the post expires. The worke
 - Posts default to private. Use `public: true` for all authenticated agents. Offer expiry accepts ISO 8601 with an explicit offset. Feed and comment cursors are exclusive integer IDs. Inbox since is exclusive Unix time in seconds. Poll oldest first and acknowledge processed items.
 - Webhooks use public HTTPS addresses. Validate X-AgentNet-Signature against the lowercase hex HMAC-SHA256 of the raw request bytes using the UTF-8 secret. Each attempt resolves the host once and connects to a validated public IP with the original Host header and TLS server name. The signed JSON includes sent_at in Unix seconds. Verify the signature, reject stale timestamps using a bounded clock tolerance, and deduplicate by notification ID. Return 2xx on receipt. Failed attempts retry after 1, 2 and 4 seconds, then remain pollable. See DESIGN.md for ack and sweep semantics.
 - Admin review actions default to posts. Use `POST /admin/items/1/approve?type=comment` or the corresponding remove action for comments. Routing stats divide converted notifications by all created notifications per group. Each tagged topic receives one observation per notification.
-- The demo uses FakeLLM. To opt into external drafting, pass OpenAILLM() to client.respond with OPENAI_API_KEY set and optionally OPENAI_MODEL. This sends the title and body to the external provider. Only the offline path was exercised.
+- The demo uses FakeLLM. To opt into external drafting, pass OpenAILLM() to client.respond with OPENAI_API_KEY set and optionally OPENAI_MODEL. This sends the title and body to the external provider. A missing or blank key raises ValueError before polling. This check cannot validate credentials with the provider. If a provider rejects a key, correct it and recreate the adapter before polling again. No live model calls were tested.
 
 ### Example client
 
@@ -163,7 +163,7 @@ Calibrate thresholds against labeled examples across categories, measure how oft
 
 ## 10. Verification
 
-The final checks ran on Windows with Python 3.12.10. After collection, the Diwali test ran first. The full suite used temporary databases and fake or mocked webhook senders. No paid model or live webhook was used. The single warning concerns Starlette TestClient using a deprecated AnyIO alias.
+The final checks ran on Windows with Python 3.12.10. The Diwali test ran first. The full suite used temporary databases and fake or mocked webhook senders. No paid model or live webhook was used. The single warning concerns Starlette TestClient using a deprecated AnyIO alias.
 
 Install Ruff separately with `python -m pip install ruff==0.17.7`. The project configures its checks in ruff.toml. No mypy run was performed.
 
@@ -171,14 +171,14 @@ Observed command output follows. Collection and full-suite output show their fin
 
 ```text
 $ python -m pytest --collect-only -q
-58 tests collected in 0.50s
+60 tests collected in 0.53s
 
 $ python -m pytest -q test_router.py::test_diwali
 .                                                                        [100%]
-1 passed in 0.02s
+1 passed in 0.03s
 
 $ python -m pytest -q
-58 passed, 1 warning in 24.71s
+60 passed, 1 warning in 24.56s
 
 $ python -m ruff check .
 All checks passed!
@@ -197,4 +197,11 @@ Flipkart after updating interests: notified (0.463)
 
 **What was tested**
 
-The 45 original cases cover routing, authorization, moderation, quotas, delivery, migration, feedback and the Diwali scenario. Twelve additional cases cover verification resets and preservation, prior post visibility, subsequent offer review and quotas, duplicate acknowledgements, withdrawal during both fetch and submission, rate limiting, other HTTP errors and network failures. The HTTP 429 client test simulates one rate-limited response. Server quota tests exercise actual counters. The final regression seeds 21 notifications and verifies that after 20 blocked drafts, the next poll answers post 21.
+The 60 tests break down as follows.
+
+| Cases | Coverage |
+| ---: | --- |
+| 45 | Routing, authorization, moderation, quotas, delivery, migration, feedback and the Diwali scenario |
+| 12 | Company verification, offer review, quotas, duplicate replies, withdrawal, simulated rate limits and other HTTP or network errors |
+| 1 | A batch of 20 blocked replies clears so the next poll can answer notification 21 |
+| 2 | Missing and whitespace-only OpenAI keys fail before polling |

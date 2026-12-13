@@ -10,7 +10,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from client import FakeLLM, headers, respond
+from client import FakeLLM, OpenAILLM, headers, respond
 from db import migrate, transaction
 from delivery import process_batch, sweep
 from demo import future, run, seed
@@ -648,3 +648,13 @@ def test_rejected_batch_does_not_starve_next_poll(api, caplog):
     assert [r["post_id"] for r in respond(api, key, Drafts())] == [21]
     assert phonepe_states(api) == ["acked"] * 21
     assert caplog.text.count("HTTP 422") == 20
+
+
+@pytest.mark.parametrize("key", [None, "   "])
+def test_openai_requires_key_before_polling(monkeypatch, key):
+    if key is None:
+        monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    else:
+        monkeypatch.setenv("OPENAI_API_KEY", key)
+    with pytest.raises(ValueError, match="OPENAI_API_KEY"):
+        OpenAILLM()
